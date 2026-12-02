@@ -1,0 +1,7 @@
+node_modules
+npm-debug.log
+proxy_data.json
+.git
+.env
+.env.*
+*.log

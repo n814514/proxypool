@@ -1,0 +1,535 @@
+document.addEventListener('DOMContentLoaded', () => {
+    // ============================================================
+    // 国际化语言包
+    // ============================================================
+    const i18n = {
+        en: {
+            title: 'Proxy Pool',
+            subtitle: 'High Quality Free Proxies',
+            totalProxies: 'Total Proxies',
+            eliteProxies: 'Elite Proxies',
+            normalProxies: 'Normal Proxies',
+            status: 'Status',
+            ready: 'Ready',
+            checking: 'Checking...',
+            updating: 'Updating...',
+            refreshPool: 'Refresh',
+            checkProxies: 'Check',
+            country: 'Country',
+            protocol: 'Protocol',
+            speed: 'Speed',
+            search: 'Search',
+            allCountries: 'All Countries',
+            allProtocols: 'All Protocols',
+            allAnonymities: 'All Anonymity',
+            anonElite: 'Elite (High Anon)',
+            anonAnonymous: 'Anonymous',
+            anonTransparent: 'Transparent',
+            anonymity: 'Anonymity',
+            source: 'Source',
+            allSpeeds: 'All Speeds',
+            fast: 'Fast (<500ms)',
+            good: 'Good (<1000ms)',
+            slow: 'Slow',
+            searchIP: 'Search IP...',
+            ipAddress: 'IP Address',
+            port: 'Port',
+            quality: 'Quality',
+            latency: 'Latency',
+            action: 'Action',
+            results: 'results',
+            loadingProxies: 'Loading proxies...',
+            noResults: 'No proxies found matching your criteria',
+            copied: 'Copied to clipboard!',
+            exportTitle: 'Export Proxies',
+            exportCount: 'Count:',
+            copyAll: 'Copy All',
+            exportAll: 'All',
+            exportElite: 'Elite All',
+            apiDocs: 'API Docs',
+            dashboard: 'Dashboard',
+            allProxies: 'All Proxies',
+            nextCheck: 'Next Check'
+        },
+        zh: {
+            title: '代理池',
+            subtitle: '高质量免费代理',
+            totalProxies: '代理总数',
+            eliteProxies: '高速匿名',
+            normalProxies: '普通代理',
+            status: '状态',
+            ready: '就绪',
+            checking: '检测中...',
+            updating: '更新中...',
+            refreshPool: '刷新',
+            checkProxies: '检测',
+            country: '国家',
+            protocol: '协议',
+            speed: '速度',
+            search: '搜索',
+            allCountries: '所有国家',
+            allProtocols: '所有协议',
+            allAnonymities: '所有匿名度',
+            anonElite: '高匿 (Elite)',
+            anonAnonymous: '匿名 (Anonymous)',
+            anonTransparent: '透明 (Transparent)',
+            anonymity: '匿名度',
+            source: '来源',
+            allSpeeds: '所有速度',
+            fast: '快速 (<500ms)',
+            good: '良好 (<1000ms)',
+            slow: '较慢',
+            searchIP: '搜索 IP...',
+            ipAddress: 'IP 地址',
+            port: '端口',
+            quality: '质量',
+            latency: '延迟',
+            action: '操作',
+            results: '条结果',
+            loadingProxies: '加载代理中...',
+            noResults: '未找到符合条件的代理',
+            copied: '已复制到剪贴板！',
+            exportTitle: '导出代理',
+            exportCount: '数量:',
+            copyAll: '复制全部',
+            exportAll: '全部',
+            exportElite: '高速匿名',
+            apiDocs: 'API 文档',
+            dashboard: '仪表盘',
+            allProxies: '全部代理',
+            nextCheck: '下次检测'
+        }
+    };
+
+    // 当前语言 (默认中文)
+    let currentLang = localStorage.getItem('proxypool_lang') || 'zh';
+
+    // ============================================================
+    // 状态
+    // ============================================================
+    let proxies = [];
+    let filteredProxies = [];
+    let isUpdating = false;
+    let currentPage = 1;
+    const pageSize = 50;
+
+    // ============================================================
+    // 元素引用
+    // ============================================================
+    const proxyList = document.getElementById('proxy-list');
+    const totalCount = document.getElementById('total-count');
+    const eliteCount = document.getElementById('elite-count');
+    const normalCount = document.getElementById('normal-count');
+    const lastCheckTime = document.getElementById('last-check-time');
+    const statusIndicator = document.getElementById('status-indicator');
+    const statusIcon = document.getElementById('status-icon');
+    const refreshBtn = document.getElementById('refresh-btn');
+    const countryFilter = document.getElementById('country-filter');
+    const protocolFilter = document.getElementById('protocol-filter');
+    const anonymityFilter = document.getElementById('anonymity-filter');
+    const speedFilter = document.getElementById('speed-filter');
+    const searchInput = document.getElementById('search-input');
+    const noResults = document.getElementById('no-results');
+    const toast = document.getElementById('toast');
+    const filteredCount = document.getElementById('filtered-count');
+    const currentPageEl = document.getElementById('current-page');
+    const totalPagesEl = document.getElementById('total-pages');
+    const prevPageBtn = document.getElementById('prev-page');
+    const nextPageBtn = document.getElementById('next-page');
+    const exportHttpBtn = document.getElementById('export-http');
+    const exportHttpsBtn = document.getElementById('export-https');
+    const exportSocks4Btn = document.getElementById('export-socks4');
+    const exportSocks5Btn = document.getElementById('export-socks5');
+    const exportEliteBtn = document.getElementById('export-elite');
+    const exportAllBtn = document.getElementById('export-all');
+        const progressSection = document.getElementById('progress-section');
+    const progressText = document.getElementById('progress-text');
+    const progressBarFill = document.getElementById('progress-bar-fill');
+    const statusCard = document.querySelector('.stat-card.status');
+    const countdownTime = document.getElementById('countdown-time');
+
+    // ============================================================
+    // 倒计时逻辑 (每1小时检测一次)
+    // ============================================================
+    let countdownInterval = null;
+    
+    function updateCountdown() {
+        const now = new Date();
+        const minutes = now.getMinutes();
+        const seconds = now.getSeconds();
+        
+        // 计算距离下一个整点的时间
+        const remainingSeconds = (59 - minutes) * 60 + (60 - seconds);
+        
+        const mins = Math.floor(remainingSeconds / 60);
+        const secs = remainingSeconds % 60;
+        
+        countdownTime.textContent = `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+    }
+    
+    // 每秒更新倒计时
+    updateCountdown();
+    countdownInterval = setInterval(updateCountdown, 1000);
+
+    // ============================================================
+    // 移动端菜单逻辑
+    // ============================================================
+    const menuBtn = document.getElementById('menu-btn');
+    const sidebar = document.getElementById('sidebar');
+    const sidebarOverlay = document.getElementById('sidebar-overlay');
+    
+    if (menuBtn) {
+        menuBtn.addEventListener('click', () => {
+            sidebar.classList.toggle('open');
+            sidebarOverlay.classList.toggle('active');
+        });
+    }
+    
+    if (sidebarOverlay) {
+        sidebarOverlay.addEventListener('click', () => {
+            sidebar.classList.remove('open');
+            sidebarOverlay.classList.remove('active');
+        });
+    }
+
+    // ============================================================
+    // 初始化
+    // ============================================================
+    let currentTab = 'dashboard';
+    let currentEndpoint = '/api/proxies';
+
+    fetchData(currentEndpoint);
+    // 动态调整轮询间隔，初始为5s
+    let pollInterval = 5000;
+    let pollTimer = setTimeout(pollData, pollInterval);
+
+    function pollData() {
+        fetchData(currentEndpoint).finally(() => {
+            pollTimer = setTimeout(pollData, pollInterval);
+        });
+    }
+
+    setLanguage(currentLang);
+
+    // ============================================================
+    // 事件监听
+    // ============================================================
+    refreshBtn.addEventListener('click', triggerRefresh);
+    countryFilter.addEventListener('change', applyFilters);
+    protocolFilter.addEventListener('change', applyFilters);
+    anonymityFilter?.addEventListener('change', applyFilters);
+    speedFilter.addEventListener('change', applyFilters);
+    searchInput.addEventListener('input', applyFilters);
+    prevPageBtn.addEventListener('click', () => changePage(-1));
+    nextPageBtn.addEventListener('click', () => changePage(1));
+    
+    document.getElementById('lang-en').addEventListener('click', () => setLanguage('en'));
+    document.getElementById('lang-zh').addEventListener('click', () => setLanguage('zh'));
+
+    // 导出功能
+    exportHttpBtn.addEventListener('click', () => window.open('/api/export?protocol=http&limit=all', '_blank'));
+    exportHttpsBtn.addEventListener('click', () => window.open('/api/export?protocol=https&limit=all', '_blank'));
+    exportSocks4Btn.addEventListener('click', () => window.open('/api/export?protocol=socks4&limit=all', '_blank'));
+    exportSocks5Btn.addEventListener('click', () => window.open('/api/export?protocol=socks5&limit=all', '_blank'));
+    exportEliteBtn.addEventListener('click', () => window.open('/api/elite?limit=all&format=txt', '_blank'));
+    exportAllBtn.addEventListener('click', () => window.open('/api/export?limit=all', '_blank'));
+
+    // ============================================================
+    // 侧边栏导航
+    // ============================================================
+    document.querySelectorAll('.nav-item').forEach(item => {
+        item.addEventListener('click', (e) => {
+            const tab = item.getAttribute('data-tab');
+            
+            // 如果没有 data-tab 属性，说明是外部链接（如 API 文档），不阻止默认行为
+            if (!tab) return;
+            
+            e.preventDefault();
+            if (tab === currentTab) return;
+            
+            // 更新激活状态
+            document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+            item.classList.add('active');
+            currentTab = tab;
+            
+            // 根据选项卡切换数据源
+            switch(tab) {
+                case 'elite':
+                    currentEndpoint = '/api/elite?limit=all';
+                    fetchData(currentEndpoint);
+                    break;
+                case 'normal':
+                    currentEndpoint = '/api/normal?limit=all';
+                    fetchData(currentEndpoint);
+                    break;
+                case 'all':
+                case 'dashboard':
+                default:
+                    speedFilter.value = '';
+                    countryFilter.value = '';
+                    protocolFilter.value = '';
+                    if (anonymityFilter) anonymityFilter.value = '';
+                    searchInput.value = '';
+                    currentEndpoint = '/api/proxies';
+                    fetchData(currentEndpoint);
+                    break;
+            }
+        });
+    });
+
+    // ============================================================
+    // 语言切换
+    // ============================================================
+    function setLanguage(lang) {
+        currentLang = lang;
+        localStorage.setItem('proxypool_lang', lang);
+        
+        document.getElementById('lang-en').classList.toggle('active', lang === 'en');
+        document.getElementById('lang-zh').classList.toggle('active', lang === 'zh');
+        
+        document.querySelectorAll('[data-i18n]').forEach(el => {
+            const key = el.getAttribute('data-i18n');
+            if (i18n[lang][key]) {
+                el.textContent = i18n[lang][key];
+            }
+        });
+        
+        document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
+            const key = el.getAttribute('data-i18n-placeholder');
+            if (i18n[lang][key]) {
+                el.placeholder = i18n[lang][key];
+            }
+        });
+    }
+
+    // ============================================================
+    // 数据获取
+    // ============================================================
+    async function fetchData(endpoint = '/api/proxies') {
+        try {
+            const res = await fetch('/api/stats');
+            const stats = await res.json();
+            
+            updateStats(stats);
+            
+            const listRes = await fetch(endpoint);
+            const listData = await listRes.json();
+            proxies = listData.data || [];
+            populateFilters(stats.countries);
+            applyFilters();
+        } catch (err) {
+            console.error('Failed to fetch data', err);
+        }
+    }
+
+    async function triggerRefresh() {
+        if (isUpdating) return;
+        try {
+            await fetch('/api/refresh', { method: 'POST' });
+        } catch (err) {
+            console.error('Failed to refresh', err);
+        }
+    }
+
+    // ============================================================
+    // 统计更新
+    // ============================================================
+    let isChecking = false;
+    function updateStats(stats) {
+        totalCount.textContent = stats.total || 0;
+        eliteCount.textContent = stats.elite || 0;
+        normalCount.textContent = stats.normal || 0;
+        isUpdating = stats.updating;
+        isChecking = stats.checking;
+        
+        // 更新上次检测时间
+        if (stats.lastCheckTime) {
+            const checkTime = new Date(stats.lastCheckTime);
+            lastCheckTime.textContent = checkTime.toLocaleTimeString();
+        } else {
+            lastCheckTime.textContent = '-';
+        }
+        
+        if (isChecking) {
+            statusIndicator.textContent = i18n[currentLang].checking;
+            document.getElementById('status-icon-i').className = 'ri-loader-4-line';
+            statusCard?.classList.remove('updating');
+            statusCard?.classList.add('checking');
+            
+            // 显示检测进度
+            if (stats.checkProgress) {
+                const { current, total } = stats.checkProgress;
+                const percent = total > 0 ? Math.round((current / total) * 100) : 0;
+                progressSection?.classList.remove('hidden');
+                progressText.textContent = `${current}/${total} (${percent}%)`;
+                progressBarFill.style.width = `${percent}%`;
+            }
+        } else if (isUpdating) {
+            statusIndicator.textContent = i18n[currentLang].updating;
+            document.getElementById('status-icon-i').className = 'ri-loader-4-line';
+            statusCard?.classList.remove('checking');
+            statusCard?.classList.add('updating');
+            refreshBtn.disabled = true;
+        } else {
+            statusIndicator.textContent = i18n[currentLang].ready;
+            document.getElementById('status-icon-i').className = 'ri-checkbox-circle-line';
+            statusCard?.classList.remove('checking', 'updating');
+            refreshBtn.disabled = false;
+            progressSection?.classList.add('hidden');
+        }
+    }
+
+    // ============================================================
+    // 筛选器
+    // ============================================================
+    function populateFilters(countries) {
+        const current = countryFilter.value;
+        while (countryFilter.options.length > 1) {
+            countryFilter.remove(1);
+        }
+        
+        if (countries && countries.length) {
+            countries.sort().forEach(code => {
+                const option = document.createElement('option');
+                option.value = code;
+                option.textContent = code;
+                countryFilter.appendChild(option);
+            });
+        }
+
+        if (countries && countries.includes(current)) {
+            countryFilter.value = current;
+        }
+    }
+
+    function applyFilters() {
+        const country = countryFilter.value;
+        const protocol = protocolFilter.value;
+        const anonymity = anonymityFilter ? anonymityFilter.value : '';
+        const speed = speedFilter.value;
+        const search = searchInput.value.toLowerCase();
+
+        filteredProxies = proxies.filter(p => {
+            const matchCountry = !country || p.country === country;
+            const matchProto = !protocol || (p.protocol && p.protocol.toLowerCase().includes(protocol));
+            const matchAnon = !anonymity || (p.anonymity && p.anonymity.toLowerCase() === anonymity);
+            const matchSpeed = !speed || p.speed === speed;
+            const matchSearch = !search || p.ip.includes(search) || (p.source && p.source.toLowerCase().includes(search));
+            return matchCountry && matchProto && matchAnon && matchSpeed && matchSearch;
+        });
+
+        currentPage = 1;
+        renderTable();
+    }
+
+    // ============================================================
+    // 表格渲染
+    // ============================================================
+    function renderTable() {
+        proxyList.innerHTML = '';
+        filteredCount.textContent = filteredProxies.length;
+        
+        const totalPages = Math.ceil(filteredProxies.length / pageSize) || 1;
+        currentPageEl.textContent = currentPage;
+        totalPagesEl.textContent = totalPages;
+        
+        prevPageBtn.disabled = currentPage <= 1;
+        nextPageBtn.disabled = currentPage >= totalPages;
+
+        if (filteredProxies.length === 0) {
+            noResults.classList.remove('hidden');
+            return;
+        } else {
+            noResults.classList.add('hidden');
+        }
+
+        const start = (currentPage - 1) * pageSize;
+        const end = start + pageSize;
+        const pageData = filteredProxies.slice(start, end);
+
+        pageData.forEach(p => {
+            const tr = document.createElement('tr');
+            
+            const protos = (p.protocol || 'Unknown').split(', ').map(pr => 
+                `<span class="tag tag-proto">${pr}</span>`
+            ).join('');
+
+            const anon = (p.anonymity || 'unknown').toLowerCase();
+            const anonClass = anon === 'elite' ? 'anon-elite' :
+                              anon === 'anonymous' ? 'anon-anonymous' :
+                              anon === 'transparent' ? 'anon-transparent' : 'anon-unknown';
+            const anonLabel = anon === 'elite' ? 'ELITE' :
+                              anon === 'anonymous' ? 'ANON' :
+                              anon === 'transparent' ? 'TRANS' : 'N/A';
+
+            const speedClass = p.speed === 'fast' ? 'quality-fast' : 
+                               p.speed === 'good' ? 'quality-good' : 'quality-slow';
+            const speedLabel = p.speed === 'fast' ? 'FAST' : 
+                               p.speed === 'good' ? 'GOOD' :
+                               p.speed === 'slow' ? 'SLOW' : 'PENDING';
+            const speedIcon = p.speed === 'fast' ? 'ri-flashlight-fill' : 
+                              p.speed === 'good' ? 'ri-speed-line' : 'ri-hourglass-line';
+
+            const latencyClass = p.latency < 500 ? 'latency-fast' : 
+                                 p.latency < 1000 ? 'latency-good' : 'latency-slow';
+            const latencyWidth = Math.min(100, Math.max(10, 100 - p.latency / 30));
+
+            tr.innerHTML = `
+                <td>
+                    <div style="display: flex; align-items: center; gap: 0.5rem;">
+                        <span style="font-family: monospace;">${p.ip}</span>
+                        <button class="btn-icon" onclick="copyToClipboard('${p.ip}:${p.port}')">
+                            <i class="ri-file-copy-line"></i>
+                        </button>
+                    </div>
+                </td>
+                <td style="font-family: monospace; color: var(--accent);">${p.port}</td>
+                <td>${protos}</td>
+                <td><span class="tag ${anonClass}">${anonLabel}</span></td>
+                <td><span class="tag tag-country">${p.country || 'Unknown'}</span></td>
+                <td><span class="tag tag-source" title="${p.source || ''}">${p.source || '-'}</span></td>
+                <td>
+                    <span class="quality-badge ${speedClass}">
+                        <i class="${speedIcon}"></i> ${speedLabel}
+                    </span>
+                </td>
+                <td>
+                    <div class="latency">
+                        <div class="latency-bar">
+                            <div class="latency-fill ${latencyClass}" style="width: ${latencyWidth}%"></div>
+                        </div>
+                        <span>${p.latency}ms</span>
+                    </div>
+                </td>
+                <td>
+                    <button class="btn-icon" title="Copy curl command" onclick="copyToClipboard('curl -x ${p.ip}:${p.port} http://httpbin.org/ip')">
+                        <i class="ri-terminal-line"></i>
+                    </button>
+                </td>
+            `;
+            proxyList.appendChild(tr);
+        });
+    }
+
+    function changePage(delta) {
+        const totalPages = Math.ceil(filteredProxies.length / pageSize);
+        currentPage = Math.max(1, Math.min(totalPages, currentPage + delta));
+        renderTable();
+    }
+
+    // ============================================================
+    // 工具函数
+    // ============================================================
+    window.copyToClipboard = (text) => {
+        navigator.clipboard.writeText(text).then(() => {
+            showToast();
+        });
+    };
+
+    function showToast() {
+        toast.classList.remove('hidden');
+        setTimeout(() => {
+            toast.classList.add('hidden');
+        }, 2000);
+    }
+});
